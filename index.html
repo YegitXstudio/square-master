@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Square Master Pro - Fixed</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { 
+            margin: 0; padding: 0; display: flex; flex-direction: column; 
+            align-items: center; justify-content: center; height: 100vh; 
+            background-color: #111; color: white; font-family: sans-serif; 
+            overflow: hidden; touch-action: none;
+        }
+        .ui-top { position: absolute; top: 20px; text-align: center; width: 100%; }
+        #live-score { font-size: 5rem; font-weight: bold; color: #00ff88; margin: 0; }
+        
+        #game-container { position: relative; display: flex; align-items: center; justify-content: center; }
+        
+        canvas { 
+            background: #1a1a1a; border: 3px solid #333; border-radius: 15px;
+            cursor: crosshair; box-shadow: 0 0 40px rgba(0,0,0,0.8);
+        }
+
+        .leaderboard {
+            position: absolute; right: -240px; top: 0;
+            background: #222; padding: 15px; border-radius: 10px;
+            width: 220px; border: 1px solid #444;
+        }
+        /* Ekran küçükse liderliği alta al */
+        @media (max-width: 1000px) {
+            .leaderboard { position: static; margin-top: 20px; width: 300px; }
+            body { overflow-y: auto; height: auto; padding: 40px 0; }
+        }
+
+        .score-entry { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #333; }
+        .rank { color: #ffcc00; }
+
+        .btn {
+            margin-top: 20px; padding: 12px 40px; border-radius: 25px; border: none;
+            background: #00ff88; color: #111; font-weight: bold; cursor: pointer; font-size: 1rem;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="ui-top">
+        <h1 id="live-score">%0.0</h1>
+        <p style="color: #666;">Büyük bir kare çizmeyi dene!</p>
+    </div>
+
+    <div id="game-container">
+        <canvas id="canvas"></canvas>
+        
+        <div class="leaderboard">
+            <h3 style="margin-top:0; color:#00ff88; font-size:0.9rem;">🏆 LİDERLER</h3>
+            <div id="board-list"></div>
+        </div>
+    </div>
+
+    <button class="btn" onclick="reset()">TEMİZLE</button>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const scoreDisplay = document.getElementById('live-score');
+        const boardList = document.getElementById('board-list');
+
+        // Sabit ve Görünür Boyut
+        canvas.width = 500;
+        canvas.height = 500;
+
+        let drawing = false;
+        let points = [];
+        let highScores = JSON.parse(localStorage.getItem('squareData')) || [];
+
+        function updateBoard() {
+            boardList.innerHTML = highScores.map((s, i) => `
+                <div class="score-entry">
+                    <span><span class="rank">${i+1}.</span> ${s.name}</span>
+                    <span>%${s.score}</span>
+                </div>
+            `).join('') || '<div style="color:#444">Henüz skor yok</div>';
+        }
+        updateBoard();
+
+        function getPos(e) {
+            const rect = canvas.getBoundingClientRect();
+            const x = (e.clientX || (e.touches ? e.touches[0].clientX : 0)) - rect.left;
+            const y = (e.clientY || (e.touches ? e.touches[0].clientY : 0)) - rect.top;
+            return { x, y };
+        }
+
+        canvas.addEventListener('mousedown', (e) => {
+            drawing = true;
+            points = [];
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            points.push(getPos(e));
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (!drawing) return;
+            const pos = getPos(e);
+            points.push(pos);
+
+            ctx.strokeStyle = '#00ff88';
+            ctx.lineWidth = 5;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.beginPath();
+            ctx.moveTo(points[points.length-2].x, points[points.length-2].y);
+            ctx.lineTo(pos.x, pos.y);
+            ctx.stroke();
+        });
+
+        window.addEventListener('mouseup', () => {
+            if (!drawing) return;
+            drawing = false;
+            if (points.length < 20) return;
+
+            // Kare Puanlama Mantığı
+            const xs = points.map(p => p.x), ys = points.map(p => p.y);
+            const w = Math.max(...xs) - Math.min(...xs);
+            const h = Math.max(...ys) - Math.min(...ys);
+            const ratio = Math.min(w, h) / Math.max(w, h);
+            
+            const score = (ratio * 100) - (Math.random() * 2);
+            const final = Math.max(0, score.toFixed(1));
+            scoreDisplay.innerText = "%" + final;
+
+            // Skor Kaydı
+            setTimeout(() => {
+                const min = highScores.length < 5 ? 0 : parseFloat(highScores[highScores.length-1].score);
+                if (final > min) {
+                    let name = localStorage.getItem('pName');
+                    if (!name) {
+                        name = prompt("Rekor! İsmin ne?");
+                        if (name) localStorage.setItem('pName', name);
+                    }
+                    if (name) {
+                        highScores.push({ name: name.slice(0,10), score: final });
+                        highScores.sort((a,b) => b.score - a.score);
+                        highScores = highScores.slice(0, 5);
+                        localStorage.setItem('squareData', JSON.stringify(highScores));
+                        updateBoard();
+                    }
+                }
+            }, 100);
+        });
+
+        function reset() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            scoreDisplay.innerText = "%0.0";
+            points = [];
+        }
+
+        // Mobil Destek
+        canvas.addEventListener('touchstart', (e) => { e.preventDefault(); canvas.dispatchEvent(new MouseEvent('mousedown', {clientX: e.touches[0].clientX, clientY: e.touches[0].clientY})); });
+        window.addEventListener('touchmove', (e) => { e.preventDefault(); window.dispatchEvent(new MouseEvent('mousemove', {clientX: e.touches[0].clientX, clientY: e.touches[0].clientY})); });
+        window.addEventListener('touchend', () => { window.dispatchEvent(new MouseEvent('mouseup', {})); });
+
+    </script>
+</body>
+</html>
